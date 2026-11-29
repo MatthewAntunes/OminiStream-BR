@@ -2,7 +2,7 @@
   "name": "OmniStream BR",
   "version": "1.0.0",
   "id": "org.nuvioplugin.omnistream.br",
-  "description": "Addon e Provedores Nativos para Nuvio (MegaEmbed, FSHD, Pomfy, EmbedMovies)",
+  "description": "Addon e Provedores Nativos para Nuvio (MegaEmbed, FSHD)",
   "author": "MatthewAntunes",
   "resources": [
     "stream"
@@ -82,7 +82,7 @@
         "tv"
       ],
       "filename": "providers/pomfy.js",
-      "enabled": true,
+      "enabled": false,
       "formats": [
         "hls",
         "m3u8"
@@ -102,7 +102,7 @@
         "tv"
       ],
       "filename": "providers/embedmovies.js",
-      "enabled": true,
+      "enabled": false,
       "formats": [
         "hls",
         "m3u8"
