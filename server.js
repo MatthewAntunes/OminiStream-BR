@@ -126,13 +126,18 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
       const providerName = s.name || s.provider || "OmniStream";
       const titleLabel = s.title || `▶ ${providerName} Opção ${optionCount}`;
 
+      const behaviorHints = {
+        notWebReady: Boolean(s.headers && Object.keys(s.headers).length > 0)
+      };
+      if (s.headers && Object.keys(s.headers).length > 0) {
+        behaviorHints.proxyHeaders = { request: s.headers };
+      }
+
       streams.push({
         name: `${providerName}`,
         title: `${titleLabel}`,
         url: s.url,
-        behaviorHints: {
-          notWebReady: false
-        }
+        behaviorHints
       });
       optionCount++;
     }
