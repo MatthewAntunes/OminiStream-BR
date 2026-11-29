@@ -92,17 +92,20 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
 
   const allRawStreams = [];
 
-  const promises = [
-    megaembedProvider.getStreams(tmdbNumericId, repoType, season, episode)
-      .then(res => { console.log('MegaEmbed found:', res?.length); return res; })
-      .catch(err => { console.error('MegaEmbed err:', err.message); return []; }),
-    redeflixProvider.getStreams(tmdbNumericId, repoType, season, episode)
-      .then(res => { console.log('RedeFlix found:', res?.length); return res; })
-      .catch(err => { console.error('RedeFlix err:', err.message); return []; }),
-    fshdProvider.getStreams(tmdbNumericId, repoType, season, episode)
-      .then(res => { console.log('FSHD found:', res?.length); return res; })
-      .catch(err => { console.error('FSHD err:', err.message); return []; })
-  ];
+  const providerMap = {
+    megaembed: { name: 'MegaEmbed', module: megaembedProvider },
+    redeflix: { name: 'RedeFlix', module: redeflixProvider },
+    fshd: { name: 'FSHD', module: fshdProvider }
+  };
+
+  const promises = (manifest.scrapers || [])
+    .filter(s => s.enabled !== false && providerMap[s.id])
+    .map(s => {
+      const entry = providerMap[s.id];
+      return entry.module.getStreams(tmdbNumericId, repoType, season, episode)
+        .then(res => { console.log(`${entry.name} found:`, res?.length); return res; })
+        .catch(err => { console.error(`${entry.name} err:`, err.message); return []; });
+    });
 
   const results = await Promise.allSettled(promises);
   for (const r of results) {
