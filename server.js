@@ -7,6 +7,8 @@ const https = require('https');
 const megaembedProvider = require('./providers/megaembed');
 const redeflixProvider = require('./providers/redeflix');
 const fshdProvider = require('./providers/fshd');
+const pomfyProvider = require('./providers/pomfy');
+const embedmoviesProvider = require('./providers/embedmovies');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -95,7 +97,9 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
   const providerMap = {
     megaembed: { name: 'MegaEmbed', module: megaembedProvider },
     redeflix: { name: 'RedeFlix', module: redeflixProvider },
-    fshd: { name: 'FSHD', module: fshdProvider }
+    fshd: { name: 'FSHD', module: fshdProvider },
+    pomfy: { name: 'Pomfy', module: pomfyProvider },
+    embedmovies: { name: 'EmbedMovies', module: embedmoviesProvider }
   };
 
   const promises = (manifest.scrapers || [])
