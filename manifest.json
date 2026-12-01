@@ -110,6 +110,25 @@
       "contentLanguage": [
         "pt"
       ]
+    },
+    {
+      "id": "bludv",
+      "name": "BluDV Play",
+      "description": "BluDV Play - Torrents PT-BR em tempo real",
+      "version": "1.0.0",
+      "author": "MatthewAntunes",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "filename": "providers/bludv.js",
+      "enabled": true,
+      "formats": [
+        "torrent"
+      ],
+      "contentLanguage": [
+        "pt"
+      ]
     }
   ]
 }

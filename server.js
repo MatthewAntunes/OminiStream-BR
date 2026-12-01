@@ -9,6 +9,7 @@ const redeflixProvider = require('./providers/redeflix');
 const fshdProvider = require('./providers/fshd');
 const pomfyProvider = require('./providers/pomfy');
 const embedmoviesProvider = require('./providers/embedmovies');
+const bludvProvider = require('./providers/bludv');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -37,11 +38,11 @@ app.get('/manifest.json', (req, res) => {
 
 
 /**
- * Converte IMDb ID -> TMDB ID usando Cinemeta
+ * Converte IMDb ID -> { tmdbId, name, year } usando Cinemeta
  */
-function getTmdbIdFromCinemeta(type, imdbId) {
+function getMetaFromCinemeta(type, imdbId) {
   return new Promise((resolve) => {
-    if (!imdbId.startsWith('tt')) return resolve(imdbId);
+    if (!imdbId.startsWith('tt')) return resolve({ tmdbId: imdbId, name: null, year: null });
 
     const mediaType = type === 'series' ? 'series' : 'movie';
     const url = `https://v3-cinemeta.strem.io/meta/${mediaType}/${imdbId}.json`;
@@ -52,15 +53,18 @@ function getTmdbIdFromCinemeta(type, imdbId) {
       res.on('end', () => {
         try {
           const json = JSON.parse(data);
-          if (json && json.meta && json.meta.moviedb_id) {
-            console.log(`✅ [IMDb -> TMDB]: ${imdbId} -> ${json.meta.moviedb_id}`);
-            return resolve(String(json.meta.moviedb_id));
+          if (json && json.meta) {
+            const tmdbId = json.meta.moviedb_id ? String(json.meta.moviedb_id) : null;
+            const name = json.meta.name || null;
+            const year = json.meta.releaseInfo ? String(json.meta.releaseInfo).slice(0, 4) : null;
+            console.log(`✅ [IMDb -> Cinemeta]: ${imdbId} -> tmdb:${tmdbId}, "${name}" (${year})`);
+            return resolve({ tmdbId, name, year });
           }
         } catch (e) {}
-        resolve(null);
+        resolve({ tmdbId: null, name: null, year: null });
       });
     }).on('error', () => {
-      resolve(null);
+      resolve({ tmdbId: null, name: null, year: null });
     });
   });
 }
@@ -83,11 +87,13 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
   const repoType = type === 'series' ? 'tv' : 'movie';
 
   let tmdbNumericId = rawId.replace('tt', '');
+  let metaName = null;
+  let metaYear = null;
   if (rawId.startsWith('tt')) {
-    const fetchedTmdbId = await getTmdbIdFromCinemeta(type, rawId);
-    if (fetchedTmdbId) {
-      tmdbNumericId = fetchedTmdbId;
-    }
+    const meta = await getMetaFromCinemeta(type, rawId);
+    if (meta.tmdbId) tmdbNumericId = meta.tmdbId;
+    metaName = meta.name;
+    metaYear = meta.year;
   }
 
   console.log(`🎯 [STREAM SOLICITADO] Tipo: ${type} | ID: ${cleanId} (TMDB: ${tmdbNumericId}, s:${season}, e:${episode})`);
@@ -99,14 +105,18 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
     redeflix: { name: 'RedeFlix', module: redeflixProvider },
     fshd: { name: 'FSHD', module: fshdProvider },
     pomfy: { name: 'Pomfy', module: pomfyProvider },
-    embedmovies: { name: 'EmbedMovies', module: embedmoviesProvider }
+    embedmovies: { name: 'EmbedMovies', module: embedmoviesProvider },
+    bludv: { name: 'BluDV Play', module: bludvProvider, useTitle: true }
   };
 
   const promises = (manifest.scrapers || [])
     .filter(s => s.enabled !== false && providerMap[s.id])
     .map(s => {
       const entry = providerMap[s.id];
-      return entry.module.getStreams(tmdbNumericId, repoType, season, episode)
+      const call = entry.useTitle
+        ? entry.module.getStreams(metaName, repoType, season, episode, metaYear)
+        : entry.module.getStreams(tmdbNumericId, repoType, season, episode);
+      return call
         .then(res => { console.log(`${entry.name} found:`, res?.length); return res; })
         .catch(err => { console.error(`${entry.name} err:`, err.message); return []; });
     });
@@ -122,23 +132,32 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
   let optionCount = 1;
 
   for (const s of allRawStreams) {
-    if (s && s.url) {
+    if (s && (s.url || s.infoHash)) {
       const providerName = s.name || s.provider || "OmniStream";
       const titleLabel = s.title || `▶ ${providerName} Opção ${optionCount}`;
 
-      const behaviorHints = {
-        notWebReady: Boolean(s.headers && Object.keys(s.headers).length > 0)
-      };
-      if (s.headers && Object.keys(s.headers).length > 0) {
-        behaviorHints.proxyHeaders = { request: s.headers };
-      }
+      if (s.infoHash) {
+        streams.push({
+          name: `${providerName}`,
+          title: `${titleLabel}`,
+          infoHash: s.infoHash,
+          sources: Array.isArray(s.sources) ? s.sources : undefined
+        });
+      } else {
+        const behaviorHints = {
+          notWebReady: Boolean(s.headers && Object.keys(s.headers).length > 0)
+        };
+        if (s.headers && Object.keys(s.headers).length > 0) {
+          behaviorHints.proxyHeaders = { request: s.headers };
+        }
 
-      streams.push({
-        name: `${providerName}`,
-        title: `${titleLabel}`,
-        url: s.url,
-        behaviorHints
-      });
+        streams.push({
+          name: `${providerName}`,
+          title: `${titleLabel}`,
+          url: s.url,
+          behaviorHints
+        });
+      }
       optionCount++;
     }
   }
