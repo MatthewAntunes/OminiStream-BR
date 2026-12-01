@@ -76,6 +76,34 @@ function withTimeout(promise, ms = 4000) {
   ]);
 }
 
+function getPtBrTitleFromTmdb(type, tmdbId) {
+  return new Promise((resolve) => {
+    const apiKey = process.env.TMDB_API_KEY;
+    if (!apiKey || !tmdbId) return resolve(null);
+
+    const mediaType = type === 'series' ? 'tv' : 'movie';
+    const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbId}?api_key=${encodeURIComponent(apiKey)}&language=pt-BR`;
+
+    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          const title = json.title || json.name || null;
+          const date = json.release_date || json.first_air_date || '';
+          const year = date ? date.slice(0, 4) : null;
+          if (title) console.log(`✅ [TMDB PT-BR]: ${tmdbId} -> "${title}" (${year})`);
+          return resolve(title ? { name: title, year } : null);
+        } catch (e) {}
+        resolve(null);
+      });
+    }).on('error', () => {
+      resolve(null);
+    });
+  });
+}
+
 // Endpoint de Streams Multi-Provedor para Filmes e Séries
 app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
   const { type, id } = req.params;
@@ -94,6 +122,12 @@ app.get(['/stream/:type/:id.json', '/stream/:type/:id'], async (req, res) => {
     if (meta.tmdbId) tmdbNumericId = meta.tmdbId;
     metaName = meta.name;
     metaYear = meta.year;
+  }
+
+  const ptMeta = await getPtBrTitleFromTmdb(type, tmdbNumericId);
+  if (ptMeta && ptMeta.name) {
+    metaName = ptMeta.name;
+    if (ptMeta.year) metaYear = ptMeta.year;
   }
 
   console.log(`🎯 [STREAM SOLICITADO] Tipo: ${type} | ID: ${cleanId} (TMDB: ${tmdbNumericId}, s:${season}, e:${episode})`);
